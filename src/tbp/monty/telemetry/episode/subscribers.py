@@ -551,6 +551,177 @@ class BasicGraphLMStats:
         return overall_stats
 
 
+class DetailedGraphLMStats(BasicGraphLMStats):
+    """Extends `BasicGraphLMStats` with detailed per-episode LM, SM and motor data.
+
+    Replaces the aggregation logic of `DetailedGraphMatchingLogger`.
+    """
+
+    train_episodes_to_total: dict[int, int]
+    """Maps local train episode numbers to global episode numbers."""
+
+    eval_episodes_to_total: dict[int, int]
+    """Maps local eval episode numbers to global episode numbers."""
+
+    def __init__(self, received_lm_events: _LMEventCache) -> None:
+        """Initializes stats-related variables.
+
+        Args:
+            received_lm_events: Cache of the last received event per type for each LM.
+        """
+        super().__init__(received_lm_events)
+
+        self.train_episodes_to_total = {}
+        self.eval_episodes_to_total = {}
+
+    def update_episode_data(self, logger_args: LoggerArgs, model: MontyBase) -> None:
+        """Equivalent of `DetailedGraphMatchingLogger.update_episode_data`."""
+        # update train / eval stats
+        super().update_episode_data(logger_args, model)
+
+        episodes = logger_args.train_episodes + logger_args.eval_episodes
+        self.train_episodes_to_total[logger_args.train_episodes] = episodes
+        self.eval_episodes_to_total[logger_args.eval_episodes] = episodes
+
+        self.data["DETAILED"][episodes] = self._get_buffer_data(logger_args, model)
+
+    def _get_buffer_data(self, logger_args: LoggerArgs, model: MontyBase) -> dict:
+        """Collects detailed LM, SM and motor system data for the current episode.
+
+        Returns:
+            The ``buffer_data`` dict stored under ``self.data["DETAILED"][episodes]``.
+
+        Raises:
+            TypeError: If an invalid `LMStateTelemetry` was received.
+        """
+        experiment_mode = (
+            model.experiment_mode
+            if model.experiment_mode is not None
+            else ExperimentMode.EVAL
+        )
+        buffer_data = {}
+        for lm_name, lm_schemas in self.received_lm_events.items():
+            lm_state = lm_schemas.get(LMStateTelemetry)
+            if not isinstance(lm_state, LMStateTelemetry):
+                raise TypeError(f"Invalid LMStateTelemetry for '{lm_name}'")
+
+            step_state = lm_state.step_state
+            lm_dict = {}
+            lm_dict.update(logger_args.__dict__)
+            lm_dict.update({"locations": step_state.buffer_locations})
+            lm_dict.update(step_state.buffer_features or {})
+            lm_dict.update({"displacements": step_state.buffer_displacements})
+            lm_dict.update(step_state.buffer_stats)
+            lm_dict.update(mode=experiment_mode.value)
+            lm_dict.update({"stepwise_targets_list": step_state.stepwise_targets_list})
+            buffer_data[lm_name] = lm_dict  # NOTE: probably same for all LMs
+
+        for i, sm in enumerate(model.sensor_modules):
+            state_dict = sm.state_dict()
+            if (
+                "raw_observations" in state_dict
+                and len(state_dict["raw_observations"]) > 0
+            ):
+                buffer_data[f"SM_{i}"] = state_dict
+
+        # TODO ensure will work with multiple, independent sensor agents
+        buffer_data["motor_system"] = {}
+        buffer_data["motor_system"]["action_sequence"] = (
+            model.motor_system.action_sequence
+        )
+
+        # Some motor systems store additional data specific to their policy, e.g. when
+        # principal curvature has informed movements
+        buffer_data["motor_system"]["action_details"] = dict(
+            model.motor_system._telemetry_surface_action_details.__dict__
+        )
+        buffer_data["motor_system"]["policy_selector"] = {
+            "selected_goals": model.motor_system._policy_selector._selected_goals,
+        }
+
+        return buffer_data
+
+
+class SelectiveEvidenceLMStats(BasicGraphLMStats):
+    """Extends `BasicGraphLMStats` with evidence data for object similarity analysis.
+
+    Replaces the aggregation logic of `SelectiveEvidenceLogger`.
+    Data stored under ``DETAILED``:
+        - evidences for each object and pose at the end of an episode
+        - first frame of the view finder
+    """
+
+    train_episodes_to_total: dict[int, int]
+    """Maps local train episode numbers to global episode numbers."""
+
+    eval_episodes_to_total: dict[int, int]
+    """Maps local eval episode numbers to global episode numbers."""
+
+    def __init__(self, received_lm_events: _LMEventCache) -> None:
+        """Initializes stats-related variables.
+
+        Args:
+            received_lm_events: Cache of the last received event per type for each LM.
+        """
+        super().__init__(received_lm_events)
+
+        self.train_episodes_to_total = {}
+        self.eval_episodes_to_total = {}
+
+    def update_episode_data(self, logger_args: LoggerArgs, model: MontyBase) -> None:
+        """Equivalent of `SelectiveEvidenceLogger.update_episode_data`."""
+        # update train / eval stats
+        super().update_episode_data(logger_args, model)
+
+        episodes = logger_args.train_episodes + logger_args.eval_episodes
+        self.train_episodes_to_total[logger_args.train_episodes] = episodes
+        self.eval_episodes_to_total[logger_args.eval_episodes] = episodes
+
+        self.data["DETAILED"][episodes] = self._get_buffer_data(model)
+
+    def _get_buffer_data(self, model: MontyBase) -> dict:
+        """Collects evidence LM data and first SM observations for the episode.
+
+        Equivalent of the ``buffer_data`` built by
+        `SelectiveEvidenceLogger.update_episode_data`.
+
+        Returns:
+            The ``buffer_data`` dict stored under ``self.data["DETAILED"][episodes]``.
+
+        Raises:
+            TypeError: If an invalid `LMStateTelemetry` was received.
+        """
+        buffer_data = {}
+        for lm_name, lm_schemas in self.received_lm_events.items():
+            lm_state = lm_schemas.get(LMStateTelemetry)
+            if not isinstance(lm_state, LMStateTelemetry):
+                raise TypeError(f"Invalid LMStateTelemetry for '{lm_name}'")
+
+            buffer_stats = lm_state.step_state.buffer_stats
+            buffer_data[lm_name] = {
+                # Save evidences and hypotheses only for last step to save storage
+                "evidences_ls": buffer_stats["evidences"][-1],
+                "possible_locations_ls": buffer_stats["possible_locations"][-1],
+                # possible rotations don't change over time so no indexing here
+                "possible_rotations_ls": buffer_stats["possible_rotations"],
+                # Save possible matches, mlh and symmetry evidence for all steps
+                "possible_matches": buffer_stats["possible_matches"],
+                "current_mlh": buffer_stats["current_mlh"],
+                "symmetry_evidence": buffer_stats["symmetry_evidence"],
+            }
+
+        for i, sm in enumerate(model.sensor_modules):
+            state_dict = sm.state_dict()
+            if (
+                "raw_observations" in state_dict
+                and len(state_dict["raw_observations"]) > 0
+            ):
+                # Only store first observation
+                buffer_data[f"SM_{i}"] = state_dict["raw_observations"][0]
+
+        return buffer_data
+
+
 class EpisodeTelemetryHandler(TelemetrySubscriber):
     """Aggregates episode telemetry and forwards the results to downstream subscribers.
 

@@ -104,8 +104,20 @@ class LMStepState(BaseModel):
     buffer_stats: MutableMapping
     """Equivalent of `GraphLM.buffer.stats`."""
 
+    buffer_locations: Sequence[Sequence[float]] | None
+    """Equivalent of `GraphLM.buffer.locations`."""
+
+    buffer_features: Mapping | None
+    """Equivalent of `GraphLM.buffer.features`."""
+
+    buffer_displacements: Mapping | None
+    """Equivalent of `GraphLM.buffer.displacements`."""
+
     stepwise_target_object: str | None
     """Equivalent of `GraphLM.stepwise_target_object`."""
+
+    stepwise_targets_list: Sequence[str | None] | None
+    """Equivalent of `GraphLM.stepwise_targets_list`."""
 
     graph_id_to_target: Mapping
     """Equivalent of `GraphLM.target_to_graph_id`."""
@@ -214,7 +226,11 @@ class LMStateTelemetry(LMTelemetryModel):
                 matching_steps=lm.buffer.get_num_matching_steps(),
                 location=location,
                 buffer_stats=lm.buffer.stats,  # TODO .copy()?
+                buffer_locations=lm.buffer.locations.tolist(),
+                buffer_features=lm.buffer.features,  # TODO .copy()?
+                buffer_displacements=lm.buffer.displacements,  # TODO .copy()?
                 stepwise_target_object=lm.stepwise_target_object,
+                stepwise_targets_list=lm.stepwise_targets_list,  # TODO .copy()?
                 graph_id_to_target=lm.graph_id_to_target,  # TODO .copy()?
                 target_to_graph_id=lm.target_to_graph_id,  # TODO .copy()?
                 detected_pose=detected_pose,
