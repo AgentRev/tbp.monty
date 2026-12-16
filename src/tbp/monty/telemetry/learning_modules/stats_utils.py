@@ -26,11 +26,12 @@ from tbp.monty.frameworks.utils.spatial_arithmetics import (
     rotations_to_quats,
 )
 from tbp.monty.geometry import Rotation
-from tbp.monty.telemetry.episode.schemas import (
-    LMStateTelemetry,
-    LMStepState,
+from tbp.monty.telemetry.learning_modules.models.base import LMStateBundle
+from tbp.monty.telemetry.learning_modules.models.recognition import (
+    LMRecognitionState,
     TerminalState,
 )
+from tbp.monty.telemetry.learning_modules.models.step import LMStepState
 
 
 # TODO: convert to utils file? Declared as class for now to prevent name clash
@@ -40,7 +41,7 @@ class GraphLMStats:
     @classmethod
     def get_lm_performance_stats(
         cls,
-        lm: LMStateTelemetry,
+        state_bundle: LMStateBundle,
         model: MontyBase,
         episode_steps: int,
         target: PrimaryTarget,
@@ -51,7 +52,7 @@ class GraphLMStats:
         Inner-half equivalent of `logging_utils.get_stats_per_lm`.
 
         Args:
-            lm: LM state event.
+            state_bundle: Last received state of each type for the LM.
             model: Monty instance.
             episode_steps: Number of steps taken in the episode.
             target: Target object of the episode.
@@ -59,29 +60,39 @@ class GraphLMStats:
 
         Returns:
             LM performance stats.
+
+        Raises:
+            TypeError: If the bundle lacks an `LMStepState` or `LMRecognitionState`.
         """
+        step_state = state_bundle.get(LMStepState)
+        if not isinstance(step_state, LMStepState):
+            raise TypeError("Missing or invalid LMStepState in state bundle")
+        recognition_state = state_bundle.get(LMRecognitionState)
+        if not isinstance(recognition_state, LMRecognitionState):
+            raise TypeError("Missing or invalid LMRecognitionState in state bundle")
+
         primary_target_dict = target_data_to_dict(target)
-        lm_stats = cls.get_graph_lm_stats(lm, target)
-        if lm.step_state.current_mlh is not None:
-            lm_stats = cls.add_evidence_lm_episode_stats(
-                lm.step_state, lm_stats, target
-            )
+        lm_stats = cls.get_graph_lm_stats(step_state, recognition_state, target)
+        if step_state.current_mlh is not None:
+            lm_stats = cls.add_evidence_lm_episode_stats(step_state, lm_stats, target)
         else:
-            lm_stats = cls.add_pose_lm_episode_stats(lm.step_state, lm_stats)
-        lm_stats = cls.add_policy_episode_stats(lm.step_state, lm_stats)
+            lm_stats = cls.add_pose_lm_episode_stats(step_state, lm_stats)
+        lm_stats = cls.add_policy_episode_stats(step_state, lm_stats)
         lm_stats["monty_steps"] = episode_steps
         lm_stats["monty_matching_steps"] = model.matching_steps
         lm_stats["episode_seed"] = episode_seed
         lm_stats.update(primary_target_dict)
 
         # Add LM-specific target information
-        lm_stats.update(
-            {"stepwise_target_object": lm.step_state.stepwise_target_object}
-        )
+        lm_stats.update({"stepwise_target_object": step_state.stepwise_target_object})
         return lm_stats
 
     @staticmethod
-    def get_graph_lm_stats(lm_state: LMStateTelemetry, target: PrimaryTarget) -> dict:
+    def get_graph_lm_stats(
+        step_state: LMStepState,
+        recognition_state: LMRecognitionState,
+        target: PrimaryTarget,
+    ) -> dict:
         """Generates the stats dictionary for one episode for an LM.
 
         An ``undefined`` terminal state is reported as ``time_out``.
@@ -91,8 +102,8 @@ class GraphLMStats:
         Returns:
             LM episode stats.
         """
-        lm = lm_state.step_state
-        lm_recognition_state = lm_state.recognition_state
+        lm = step_state
+        lm_recognition_state = recognition_state
 
         primary_target = target.object_name
         primary_target_rotation_quat = target.quat_rotation
@@ -112,7 +123,7 @@ class GraphLMStats:
 
         if lm.is_on_object:
             # TODO: update this?
-            num_steps = np.int64(lm.matching_steps)
+            num_steps = np.int64(lm.processed_steps)
             if lm.location is not None:
                 location = np.array(lm.location)
             possible_matches = lm.possible_matches

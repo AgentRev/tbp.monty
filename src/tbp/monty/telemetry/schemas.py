@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Final
+from typing import Annotated, Final, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -44,7 +44,18 @@ class TelemetrySchema(BaseModel):
 class TelemetryEvent(TelemetrySchema):
     """Base model class for telemetry events; carries instantaneous data changes."""
 
-    pass
+    @classmethod
+    def from_payload(cls, kind: str, payload: BaseModel) -> Self:
+        """Creates an event carrying a payload.
+
+        Args:
+            kind: Event kind identifier.
+            payload: Event payload.
+
+        Returns:
+            The event schema.
+        """
+        return cls(kind=kind, event_payload=payload)
 
 
 class TelemetrySnapshot(TelemetrySchema):

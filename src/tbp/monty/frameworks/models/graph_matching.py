@@ -41,11 +41,11 @@ from tbp.monty.frameworks.utils.spatial_arithmetics import (
 from tbp.monty.geometry import OrientationMatrix, Rotation, SurfacePoseVectors
 from tbp.monty.memento import Memento
 from tbp.monty.runtime import is_location_only_step
-from tbp.monty.telemetry.episode.schemas import (
-    LMRecognitionStateTelemetry,
-    LMStateTelemetry,
+from tbp.monty.telemetry.learning_modules.models.recognition import (
+    LMRecognitionState,
     TerminalState,
 )
+from tbp.monty.telemetry.learning_modules.models.step import LMStepTelemetry
 from tbp.monty.telemetry.schemas import TelemetryEvent
 
 __all__ = ["GraphLM", "GraphMemory", "MontyForGraphMatching", "TerminalState"]
@@ -530,12 +530,7 @@ class GraphLM(LearningModule):
     def _emit_lm_state(self):
         """Emits post-step LM state telemetry."""
         # TODO telemetry: "critical" because this event is mandatory; re-assess
-        telemeter.critical(
-            TelemetryEvent(
-                kind=LMStateTelemetry.__name__,
-                event_data=LMStateTelemetry.from_graph_lm(self),
-            )
-        )
+        telemeter.critical(LMStepTelemetry.make_event(self))
 
     def update_ltm_from_stm(self) -> None:
         """If training, update memory from buffer."""
@@ -821,12 +816,7 @@ class GraphLM(LearningModule):
             self.buffer.set_individual_ts(None, None)
 
         # TODO telemetry: "critical" because this event is mandatory; re-assess
-        telemeter.critical(
-            TelemetryEvent(
-                kind=LMRecognitionStateTelemetry.__name__,
-                event_data=LMRecognitionStateTelemetry.from_graph_lm(self),
-            )
-        )
+        telemeter.critical(LMRecognitionState.make_event(self))
 
         # TODO telemetry: maybe unneeded, post_step event seems sufficient; re-assess
         # self._emit_lm_state()
