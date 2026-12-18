@@ -7,8 +7,6 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-from __future__ import annotations
-
 from collections.abc import Sequence
 from typing import Any
 
@@ -34,7 +32,7 @@ from tbp.monty.telemetry.learning_modules.models.recognition import (
 from tbp.monty.telemetry.learning_modules.models.step import LMStepState
 
 
-# TODO: convert to utils file? Declared as class for now to prevent name clash
+# TODO: keep as class, or have those be module-level functions like logging_utils?
 class GraphLMStats:
     """Utility class substituting `logging_utils.get_stats_per_lm` and its callees."""
 

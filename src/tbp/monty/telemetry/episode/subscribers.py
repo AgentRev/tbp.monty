@@ -7,8 +7,6 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-from __future__ import annotations
-
 import logging
 from collections.abc import Sequence
 from pathlib import Path
@@ -38,13 +36,13 @@ class EpisodeTelemetryHandler(TelemetrySubscriber):
     """
 
     lm_tracker: LMTelemetryTracker
-    """Tracker of the last received event per type for each LM."""
+    """Tracker of the last received state of each type per LM."""
 
     graph_lm_stats: BasicGraphLMStats
-    """Accumulates and formats stats from `lm_tracker`."""
+    """Aggregates and formats stats from the tracker."""
 
     lm_id_to_name_dict: dict[str, str]
-    """Stores the `lm_tracker` LM name associated with an LM ID."""
+    """Stores the LM names used by the tracker."""
 
     telemeter: TelemetryPublisher
     """Telemeter used to emit `EpisodeStatsTelemetry` events."""
@@ -78,12 +76,12 @@ class EpisodeTelemetryHandler(TelemetrySubscriber):
             self.telemeter.setLevel(logging.INFO)  # needed for EpisodeStatsTelemetry
 
     def _consume(self, schema: TelemetrySchema) -> None:
-        """Caches incoming events and updates terminal stats."""
+        """Registers incoming events and updates terminal stats."""
         # TODO: validate isinstance(schema, TelemetryEvent) once snapshots introduced?
 
         schema_data = (schema.model_extra or {}).get("event_payload")
 
-        # Cache the latest telemetry event of each type under its LM name
+        # The tracker records the payload for that LM name
         if isinstance(schema_data, LMTelemetryPayload):
             lm_name = self.lm_id_to_name_dict.setdefault(
                 schema_data.lm_id, f"LM_{len(self.lm_id_to_name_dict)}"

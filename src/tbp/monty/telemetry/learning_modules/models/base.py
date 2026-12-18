@@ -73,7 +73,7 @@ class LMTelemetryPayload(BaseModel):
     def make_event(
         cls, kind: str, lm: GraphLM, state_bundle: LMStateBundle
     ) -> TelemetryEvent:
-        """Populates an event with a new payload.
+        """Populates a new event with an LM state bundle payload.
 
         Args:
             kind: Event kind identifier.
