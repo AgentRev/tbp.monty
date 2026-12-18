@@ -21,56 +21,53 @@ class LMTelemetryTracker:
 
     States are extracted from the ``state_bundle`` of received payloads.
     Covers the current episode. An LM is added when its first payload arrives.
-    LM names typically start with "LM_".
     """
 
     _states: dict[str, dict[type[LMStateUpdate], LMStateUpdate]]
-    """Structure: {lm_name: {state_type: state, ...}, ...}"""
+    """Structure: {lm_id: {state_type: state, ...}, ...}"""
 
     def __init__(self) -> None:
         self._states = {}
 
-    def record(self, lm_name: str, payload: LMTelemetryPayload) -> None:
+    def record(self, lm_id: str, payload: LMTelemetryPayload) -> None:
         """Stores a payload's states, replacing previous states of the same types.
 
         Args:
-            lm_name: Name of the LM that emitted the payload.
+            lm_id: ID of the LM that emitted the payload.
             payload: The received payload.
         """
-        self._states.setdefault(lm_name, {}).update(payload.state_bundle)
+        self._states.setdefault(lm_id, {}).update(payload.state_bundle)
 
-    def get_state[T: LMStateUpdate](
-        self, lm_name: str, state_type: type[T]
-    ) -> T | None:
+    def get_state[T: LMStateUpdate](self, lm_id: str, state_type: type[T]) -> T | None:
         """Returns the last state of type `state_type` received for an LM.
 
         Args:
-            lm_name: Name of the LM.
+            lm_id: ID of the LM.
             state_type: The `LMStateUpdate` subtype to look up.
 
         Returns:
             The state, or ``None`` if none found.
         """
-        return cast("T | None", self._states.get(lm_name, {}).get(state_type))
+        return cast("T | None", self._states.get(lm_id, {}).get(state_type))
 
-    def get_bundle(self, lm_name: str) -> LMStateBundle:
+    def get_bundle(self, lm_id: str) -> LMStateBundle:
         """Returns a bundle of the last states of each type received for an LM.
 
         Args:
-            lm_name: Name of the LM.
+            lm_id: ID of the LM.
 
         Returns:
             A read-only view of the LM's states, empty if the LM was not received.
         """
-        return self._states.get(lm_name, {})
+        return self._states.get(lm_id, {})
 
-    def lm_names(self) -> list[str]:
-        """Returns the names of all tracked LMs, in order of first received payload.
+    def lm_ids(self) -> list[str]:
+        """Returns the IDs of all tracked LMs, in order of first received payload.
 
         Returns:
-            The LM names.
+            The LM IDs.
         """
-        return list(self._states)
+        return list(self._states.keys())
 
     def clear(self) -> None:
         """Removes all tracked LMs and states."""

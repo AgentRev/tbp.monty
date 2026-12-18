@@ -41,9 +41,6 @@ class EpisodeTelemetryHandler(TelemetrySubscriber):
     graph_lm_stats: BasicGraphLMStats
     """Aggregates and formats stats from the tracker."""
 
-    lm_id_to_name_dict: dict[str, str]
-    """Stores the LM names used by the tracker."""
-
     telemeter: TelemetryPublisher
     """Telemeter used to emit `EpisodeStatsTelemetry` events."""
 
@@ -68,7 +65,6 @@ class EpisodeTelemetryHandler(TelemetrySubscriber):
 
         self.lm_tracker = LMTelemetryTracker()
         self.graph_lm_stats = BasicGraphLMStats(self.lm_tracker)
-        self.lm_id_to_name_dict = {}
 
         self.telemeter = telemetry.getTelemeter(__name__)
 
@@ -81,12 +77,9 @@ class EpisodeTelemetryHandler(TelemetrySubscriber):
 
         schema_data = (schema.model_extra or {}).get("event_payload")
 
-        # The tracker records the payload for that LM name
+        # The tracker records the payload for that LM ID
         if isinstance(schema_data, LMTelemetryPayload):
-            lm_name = self.lm_id_to_name_dict.setdefault(
-                schema_data.lm_id, f"LM_{len(self.lm_id_to_name_dict)}"
-            )
-            self.lm_tracker.record(lm_name, schema_data)
+            self.lm_tracker.record(schema_data.lm_id, schema_data)
 
         if (
             isinstance(schema_data, LMTelemetryPayload)
@@ -137,7 +130,6 @@ class EpisodeTelemetryHandler(TelemetrySubscriber):
         """Resets accumulated episode data."""
         self.graph_lm_stats.reset()
         self.lm_tracker.clear()
-        self.lm_id_to_name_dict = {}
 
 
 class MontyHandlerTelemetryConnector(TelemetrySubscriber):

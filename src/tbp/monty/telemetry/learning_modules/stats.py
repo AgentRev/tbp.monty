@@ -132,6 +132,25 @@ class BasicGraphLMStats:
         self.performance_encoder = LabelEncoder()
         self.performance_encoder.fit(self.performance_options)
 
+    def lm_id_to_name(self, lm_id: str) -> str:
+        """Converts the ID of a tracked LM to its name in the stats, e.g. "LM_0".
+
+        LMs are numbered in order of their first received payload in the episode.
+
+        Args:
+            lm_id: ID of the LM.
+
+        Returns:
+            The LM name.
+
+        Raises:
+            ValueError: If the LM is not tracked.
+        """
+        lm_ids = self.lm_tracker.lm_ids()
+        if lm_id not in lm_ids:
+            raise ValueError(f"LM ID '{lm_id}' is not tracked")
+        return f"LM_{lm_ids.index(lm_id)}"
+
     def reset(self) -> None:
         """Clears the per-episode `data` structure."""
         self.data = self._blank_data()
@@ -174,9 +193,10 @@ class BasicGraphLMStats:
         """
         performance_dict = {}
 
-        for lm_name in self.lm_tracker.lm_names():
+        for lm_id in self.lm_tracker.lm_ids():
+            lm_name = self.lm_id_to_name(lm_id)
             lm_perf_dict = GraphLMStats.get_lm_performance_stats(
-                state_bundle=self.lm_tracker.get_bundle(lm_name),
+                state_bundle=self.lm_tracker.get_bundle(lm_id),
                 model=model,
                 episode_steps=episode_steps,
                 target=target,
@@ -254,7 +274,8 @@ class BasicGraphLMStats:
             stats = self.overall_eval_stats
 
         lm_performances = []
-        for lm_name in self.lm_tracker.lm_names():
+        for lm_id in self.lm_tracker.lm_ids():
+            lm_name = self.lm_id_to_name(lm_id)
             # This accumulates stats from all LM
             episode_stats = self.data["BASIC"][f"{mode}_stats"][episode][lm_name]
             performance = episode_stats["primary_performance"]
@@ -325,7 +346,7 @@ class BasicGraphLMStats:
         else:
             stats = self.overall_eval_stats
 
-        lm_count = len(self.lm_tracker.lm_names())
+        lm_count = len(self.lm_tracker.lm_ids())
 
         # Stores rotation errors if the object was recognized ("correct")
         correct_rotation_errors = [
@@ -481,7 +502,8 @@ class BasicGraphLMStats:
                     stats[f"num_{p}_per_lm"] / (stats["num_episodes"] * lm_count)
                 ) * 100
 
-        for lm_name in self.lm_tracker.lm_names():
+        for lm_id in self.lm_tracker.lm_ids():
+            lm_name = self.lm_id_to_name(lm_id)
             lm_stats = self.data["BASIC"][f"{mode}_stats"][episode][lm_name]
             overall_stats[f"{lm_name}/episode/steps_to_individual_ts"] = lm_stats[
                 "individual_ts_reached_at_step"
@@ -571,8 +593,9 @@ class DetailedGraphLMStats(BasicGraphLMStats):
             else ExperimentMode.EVAL
         )
         buffer_data = {}
-        for lm_name in self.lm_tracker.lm_names():
-            step_state = self.lm_tracker.get_state(lm_name, LMStepState)
+        for lm_id in self.lm_tracker.lm_ids():
+            lm_name = self.lm_id_to_name(lm_id)
+            step_state = self.lm_tracker.get_state(lm_id, LMStepState)
             if step_state is None:
                 raise ValueError(f"No LMStepState received for '{lm_name}'")
 
@@ -662,8 +685,9 @@ class SelectiveEvidenceLMStats(BasicGraphLMStats):
             ValueError: If no `LMStepState` was received.
         """
         buffer_data = {}
-        for lm_name in self.lm_tracker.lm_names():
-            step_state = self.lm_tracker.get_state(lm_name, LMStepState)
+        for lm_id in self.lm_tracker.lm_ids():
+            lm_name = self.lm_id_to_name(lm_id)
+            step_state = self.lm_tracker.get_state(lm_id, LMStepState)
             if step_state is None:
                 raise ValueError(f"No LMStepState received for '{lm_name}'")
 
