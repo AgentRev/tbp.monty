@@ -12,11 +12,17 @@ from collections.abc import Mapping
 from tbp.monty.telemetry.episode.models.base import EpisodeTelemetryPayload
 
 
-class EpisodeStatsTelemetry(EpisodeTelemetryPayload):
-    """Event produced by `EpisodeTelemetryHandler`.
+class EpisodeStatsPayload(EpisodeTelemetryPayload):
+    """Payload of the events produced by `LMTelemetryHandler`.
 
     Contains aggregated overall episode statistics of the experiment.
     """
 
     stats: Mapping
     """Stats data dictionary to pass along to subscribers, e.g. Wandb connector."""
+
+    train_episodes_to_total: Mapping[int, int] | None = None
+    """Maps local train episode numbers to global ones. Detailed stats only."""
+
+    eval_episodes_to_total: Mapping[int, int] | None = None
+    """Maps local eval episode numbers to global ones. Detailed stats only."""

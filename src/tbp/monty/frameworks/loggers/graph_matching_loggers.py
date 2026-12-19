@@ -58,6 +58,8 @@ the window just because it isn't being used right now.
 class BasicGraphMatchingLogger(BaseMontyLogger):
     """Basic logger that logs or saves information when logging is called."""
 
+    lm_stats_type = lm_telemetry.BasicGraphLMStats
+
     def __init__(
         self,
         handlers,
@@ -186,7 +188,7 @@ class BasicGraphMatchingLogger(BaseMontyLogger):
             else logger_args.eval_episodes
         )
 
-        # TODO telemetry: temporarily commented to test EpisodeTelemetryHandler
+        # TODO telemetry: temporarily commented to test LMTelemetryHandler
         # for handler in self.handlers:
         #     handler.report_episode(self.data, output_dir, episode, mode)
 
@@ -526,6 +528,8 @@ class BasicGraphMatchingLogger(BaseMontyLogger):
 class DetailedGraphMatchingLogger(BasicGraphMatchingLogger):
     """Log detailed stats as .json file by saving data for each LM and SM."""
 
+    lm_stats_type = lm_telemetry.DetailedGraphLMStats
+
     def __init__(self, handlers):
         """Initialize stats dicts."""
         super().__init__(handlers)
@@ -547,8 +551,11 @@ class DetailedGraphMatchingLogger(BasicGraphMatchingLogger):
             eval_episodes_to_total=self.eval_episodes_to_total,
         )
 
-        for handler in self.handlers:
-            handler.report_episode(self.data, output_dir, episode, mode, **kwargs)
+        # TODO telemetry: temporarily commented to test LMTelemetryHandler
+        # for handler in self.handlers:
+        #     handler.report_episode(self.data, output_dir, episode, mode, **kwargs)
+
+        lm_telemetry.old_logger_data = self.data  # TODO: remove!
 
         self.flush()
 
@@ -620,6 +627,8 @@ class SelectiveEvidenceLogger(BasicGraphMatchingLogger):
         - first frame of the view finder
     """
 
+    lm_stats_type = lm_telemetry.SelectiveEvidenceLMStats
+
     def __init__(self, handlers):
         """Initialize stats dicts."""
         super().__init__(handlers)
@@ -641,8 +650,11 @@ class SelectiveEvidenceLogger(BasicGraphMatchingLogger):
             eval_episodes_to_total=self.eval_episodes_to_total,
         )
 
-        for handler in self.handlers:
-            handler.report_episode(self.data, output_dir, episode, mode, **kwargs)
+        # TODO telemetry: temporarily commented to test LMTelemetryHandler
+        # for handler in self.handlers:
+        #     handler.report_episode(self.data, output_dir, episode, mode, **kwargs)
+
+        lm_telemetry.old_logger_data = self.data  # TODO: remove!
 
         self.flush()
 

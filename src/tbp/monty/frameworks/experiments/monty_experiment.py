@@ -47,10 +47,10 @@ from tbp.monty.frameworks.models.graph_matching import MontyForGraphMatching
 from tbp.monty.frameworks.models.monty_base import MontyBase
 from tbp.monty.frameworks.utils.live_plotter import LivePlotter
 from tbp.monty.memento import Memento
-from tbp.monty.telemetry.episode.subscribers import (
-    EpisodeTelemetryHandler,
+from tbp.monty.telemetry.learning_modules.connectors import (
     MontyHandlerTelemetryConnector,
 )
+from tbp.monty.telemetry.learning_modules.handler import LMTelemetryHandler
 
 __all__ = ["MontyExperiment"]
 
@@ -390,7 +390,14 @@ class MontyExperiment:
 
     def init_telemetry(self):
         """Initialize Monty telemetry."""
-        self.episode_telemetry = EpisodeTelemetryHandler()
+        self.lm_telemetry = None
+        self.monty_handler_telemetry = None
+
+        stats_type = self.monty_logger.lm_stats_type
+        if stats_type is None:  # the configured logger doesn't log LM stats
+            return
+
+        self.lm_telemetry = LMTelemetryHandler(stats_type=stats_type)
         self.monty_handler_telemetry = MontyHandlerTelemetryConnector(
             handlers=self.monty_logger.handlers, output_dir=self.output_dir
         )
@@ -622,7 +629,8 @@ class MontyExperiment:
         """
         logger_args = self.logger_args
         self.logger_handler.post_episode(logger_args)  # TODO: remove!
-        self.episode_telemetry.post_episode(logger_args, self.model)
+        if self.lm_telemetry is not None:
+            self.lm_telemetry.post_episode(logger_args, self.model)
 
         self.model.update_ltm()
         self._snapshot_monty()
@@ -776,8 +784,10 @@ class MontyExperiment:
         # Close monty logging
         self.logger_handler.close(self.logger_args)
 
-        self.episode_telemetry.unsubscribe()
-        self.monty_handler_telemetry.unsubscribe()
+        if self.lm_telemetry is not None:
+            self.lm_telemetry.unsubscribe()
+        if self.monty_handler_telemetry is not None:
+            self.monty_handler_telemetry.unsubscribe()
 
         # Close python logging
         for handler in logger.handlers:

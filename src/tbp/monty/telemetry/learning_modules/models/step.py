@@ -138,11 +138,12 @@ class LMStepState(LMStateUpdate):
         if isinstance(lm.detected_pose, np.ndarray):
             detected_pose = lm.detected_pose.tolist()
 
-        # CAVEAT: Dict / Mapping variables are live references owned by the LMs, subject
-        # to having their content altered by LMs at every step. This could be
-        # problematic for threaded telemetry subscribers. The ".copy()" TODOs indicate
-        # those variables. Dict copying would isolate the contents for thread safety,
-        # but at the cost of some performance overhead for non-threaded subscribers.
+        # CAVEAT: Pydantic shallow-copies Dict / Mapping variables. Keys that an LM sets
+        # after this call are not reflected here, but nested lists and dicts are still
+        # live references owned by the LMs, subject to being altered at every step. This
+        # could be problematic for threaded telemetry subscribers. The ".copy()" TODOs
+        # indicate those variables. Deep copying would isolate the contents for thread
+        # safety, but at the cost of some performance overhead.
         # Perhaps `ThreadedTelemetrySubscriber` could handle copying dict members in a
         # generic manner as needed.
         return cls(

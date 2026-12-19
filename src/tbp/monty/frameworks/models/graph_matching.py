@@ -818,8 +818,9 @@ class GraphLM(LearningModule):
         # TODO telemetry: "critical" because this event is mandatory; re-assess
         telemeter.critical(LMRecognitionState.make_event(self))
 
-        # TODO telemetry: maybe unneeded, post_step event seems sufficient; re-assess
-        # self._emit_lm_state()
+        # Terminal conditions are checked after `post_step`, so the state emitted there
+        # lacks what the check writes to the buffer stats, e.g. the detected rotation.
+        self._emit_lm_state()
 
     def collect_stats_to_save(self):
         """Get all stats that this LM should store in the buffer for logging.

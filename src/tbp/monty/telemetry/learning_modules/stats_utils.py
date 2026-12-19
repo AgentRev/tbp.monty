@@ -13,7 +13,6 @@ from typing import Any
 import numpy as np
 
 from tbp.monty.experiment.primary_target import PrimaryTarget
-from tbp.monty.frameworks.models.monty_base import MontyBase
 from tbp.monty.frameworks.utils.logging_utils import (
     compute_pose_error,
     compute_unsupervised_stats,
@@ -40,8 +39,8 @@ class GraphLMStats:
     def get_lm_performance_stats(
         cls,
         state_bundle: LMStateBundle,
-        model: MontyBase,
         episode_steps: int,
+        matching_steps: int,
         target: PrimaryTarget,
         episode_seed: int,
     ) -> dict[str, dict[str, Any]]:
@@ -51,8 +50,8 @@ class GraphLMStats:
 
         Args:
             state_bundle: Last received state of each type for the LM.
-            model: Monty instance.
             episode_steps: Number of steps taken in the episode.
+            matching_steps: Number of matching steps taken in the episode.
             target: Target object of the episode.
             episode_seed: RNG seed used for the episode.
 
@@ -77,7 +76,7 @@ class GraphLMStats:
             lm_stats = cls.add_pose_lm_episode_stats(step_state, lm_stats)
         lm_stats = cls.add_policy_episode_stats(step_state, lm_stats)
         lm_stats["monty_steps"] = episode_steps
-        lm_stats["monty_matching_steps"] = model.matching_steps
+        lm_stats["monty_matching_steps"] = matching_steps
         lm_stats["episode_seed"] = episode_seed
         lm_stats.update(primary_target_dict)
 

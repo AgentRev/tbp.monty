@@ -7,32 +7,33 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-import logging
-from collections.abc import Sequence
-from pathlib import Path
 from typing import cast
 
 from tbp.monty import telemetry
 from tbp.monty.frameworks.experiments.logger_args import LoggerArgs
 from tbp.monty.frameworks.experiments.mode import ExperimentMode
-from tbp.monty.frameworks.loggers.monty_handlers import MontyHandler
 from tbp.monty.frameworks.models import graph_matching
 from tbp.monty.frameworks.models.monty_base import MontyBase
-from tbp.monty.telemetry.episode.models.stats import EpisodeStatsTelemetry
 from tbp.monty.telemetry.learning_modules.models.base import LMTelemetryPayload
+from tbp.monty.telemetry.learning_modules.models.episode_stats import (
+    EpisodeStatsPayload,
+)
 from tbp.monty.telemetry.learning_modules.models.recognition import LMRecognitionState
-from tbp.monty.telemetry.learning_modules.stats import BasicGraphLMStats
+from tbp.monty.telemetry.learning_modules.stats import (
+    BasicGraphLMStats,
+    compare_with_old_logger_data,
+)
 from tbp.monty.telemetry.learning_modules.tracker import LMTelemetryTracker
 from tbp.monty.telemetry.publishers import TelemetryPublisher
 from tbp.monty.telemetry.schemas import TelemetryEvent, TelemetrySchema
-from tbp.monty.telemetry.subscribers2 import TelemetrySubscriber
+from tbp.monty.telemetry.subscribers import TelemetrySubscriber
 
 
-class EpisodeTelemetryHandler(TelemetrySubscriber):
-    """Aggregates episode telemetry and forwards the results to downstream subscribers.
+class LMTelemetryHandler(TelemetrySubscriber):
+    """Aggregates LM telemetry and forwards the results to downstream subscribers.
 
     Replaces the reporting logic of `BasicGraphMatchingLogger`. The forwarded
-    `EpisodeStatsTelemetry` events contain the same `self.data` structure as before.
+    `EpisodeStatsPayload` events contain the same `self.data` structure as before.
     """
 
     lm_tracker: LMTelemetryTracker
@@ -42,7 +43,7 @@ class EpisodeTelemetryHandler(TelemetrySubscriber):
     """Aggregates and formats stats from the tracker."""
 
     telemeter: TelemetryPublisher
-    """Telemeter used to emit `EpisodeStatsTelemetry` events."""
+    """Telemeter used to emit `EpisodeStatsPayload` events."""
 
     @property
     def logger_names(self) -> list[str]:
@@ -55,21 +56,21 @@ class EpisodeTelemetryHandler(TelemetrySubscriber):
             f"telemetry.{graph_matching.__name__}",
         ]
 
-    def __init__(self, **kwargs) -> None:
-        """Initializes the post-episode subscriber.
+    def __init__(
+        self, stats_type: type[BasicGraphLMStats] = BasicGraphLMStats, **kwargs
+    ) -> None:
+        """Initializes the LM telemetry subscriber.
 
         Args:
+            stats_type: Class used to aggregate and format stats from the tracker.
             **kwargs: Forwarded to superclass.
         """
         super().__init__(**kwargs)
 
         self.lm_tracker = LMTelemetryTracker()
-        self.graph_lm_stats = BasicGraphLMStats(self.lm_tracker)
+        self.graph_lm_stats = stats_type(self.lm_tracker)
 
         self.telemeter = telemetry.getTelemeter(__name__)
-
-        if self.telemeter.getEffectiveLevel() < logging.INFO:
-            self.telemeter.setLevel(logging.INFO)  # needed for EpisodeStatsTelemetry
 
     def _consume(self, schema: TelemetrySchema) -> None:
         """Registers incoming events and updates terminal stats."""
@@ -109,11 +110,16 @@ class EpisodeTelemetryHandler(TelemetrySubscriber):
             return
 
         self.graph_lm_stats.update_episode_data(logger_args=logger_args, model=model)
-        self.telemeter.info(
+        compare_with_old_logger_data(self.graph_lm_stats.data)  # TODO: remove!
+
+        # TODO telemetry: "critical" because this event is mandatory; re-assess
+        self.telemeter.critical(
             TelemetryEvent.from_payload(
-                kind=EpisodeStatsTelemetry.__name__,
-                payload=EpisodeStatsTelemetry(
+                kind=EpisodeStatsPayload.__name__,
+                payload=EpisodeStatsPayload(
                     stats=self.graph_lm_stats.data,
+                    train_episodes_to_total=self.graph_lm_stats.train_episodes_to_total,
+                    eval_episodes_to_total=self.graph_lm_stats.eval_episodes_to_total,
                     mode=model.experiment_mode,
                     episode=(
                         logger_args.train_episodes
@@ -130,44 +136,3 @@ class EpisodeTelemetryHandler(TelemetrySubscriber):
         """Resets accumulated episode data."""
         self.graph_lm_stats.reset()
         self.lm_tracker.clear()
-
-
-class MontyHandlerTelemetryConnector(TelemetrySubscriber):
-    """Receives episode stats and forwards them to Monty handlers."""
-
-    @property
-    def logger_names(self) -> list[str]:
-        """Names of loggers to subscribe to."""
-        return [
-            f"telemetry.{EpisodeTelemetryHandler.__module__}",
-        ]
-
-    def __init__(
-        self, handlers: Sequence[MontyHandler], output_dir: Path, **kwargs
-    ) -> None:
-        """Initializes the subscriber with handlers and output parameters.
-
-        Args:
-            handlers: `MontyHandler` instances that receive episode reports via
-                ``handler.report_episode()``. Replaces the handler list previously owned
-                by `BasicGraphMatchingLogger`.
-            output_dir: Output path forwarded to handlers.
-            **kwargs: Forwarded to superclass.
-        """
-        super().__init__(**kwargs)
-        self.handlers = handlers
-        self.output_dir = output_dir
-
-    def _consume(self, schema: TelemetrySchema) -> None:
-        """Processes a single episode stats event."""
-        schema_data = (schema.model_extra or {}).get("event_payload")
-        if isinstance(schema_data, EpisodeStatsTelemetry):
-            self._log_episode(schema_data)
-
-    def _log_episode(self, data: EpisodeStatsTelemetry) -> None:
-        """Forwards the episode stats to all handlers.
-
-        Mirrors `BasicGraphMatchingLogger.log_episode`.
-        """
-        for handler in self.handlers:
-            handler.report_episode(data.stats, self.output_dir, data.episode, data.mode)

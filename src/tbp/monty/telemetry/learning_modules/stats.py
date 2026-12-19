@@ -30,6 +30,15 @@ from tbp.monty.telemetry.learning_modules.tracker import LMTelemetryTracker
 old_logger_data: dict = {}  # TODO: remove!
 
 
+# TODO: remove!
+def compare_with_old_logger_data(data: dict) -> None:
+    """Breaks into the debugger if `data` differs from the old logger's data."""
+    ddiff = DeepDiff(old_logger_data, data)
+    if ddiff:
+        pprint(ddiff)
+        breakpoint()
+
+
 def _blank_overall_stats() -> dict[str, Any]:
     """Returns zeroed accumulators for overall train/eval stats."""
     return dict(
@@ -95,6 +104,12 @@ class BasicGraphLMStats:
     lm_id_to_name_dict: dict[str, str]
     """LM names used in the stats, e.g. "LM_0", keyed by LM ID. Populated by
     `update_episode_data` in order of each LM's first received payload."""
+
+    train_episodes_to_total: dict[int, int] | None = None
+    """Maps local train episode numbers to global ones. Detailed stats only."""
+
+    eval_episodes_to_total: dict[int, int] | None = None
+    """Maps local eval episode numbers to global ones. Detailed stats only."""
 
     # Session stats ClassVars similar to LOGGING_REGISTRY mechanic
     overall_train_stats: ClassVar[dict] = _blank_overall_stats()
@@ -168,8 +183,8 @@ class BasicGraphLMStats:
 
     def get_stats_per_lm(
         self,
-        model: MontyBase,
         episode_steps: int,
+        matching_steps: int,
         target: PrimaryTarget,
         episode_seed: int,
     ) -> dict[str, dict[str, Any]]:
@@ -184,8 +199,8 @@ class BasicGraphLMStats:
         for lm_id, lm_name in self.lm_id_to_name_dict.items():
             lm_perf_dict = GraphLMStats.get_lm_performance_stats(
                 state_bundle=self.lm_tracker.get_bundle(lm_id),
-                model=model,
                 episode_steps=episode_steps,
+                matching_steps=matching_steps,
                 target=target,
                 episode_seed=episode_seed,
             )
@@ -210,8 +225,8 @@ class BasicGraphLMStats:
         target_data = target_data_to_dict(target)
 
         performance_dict = self.get_stats_per_lm(
-            model=model,
             episode_steps=logger_args.episode_steps,
+            matching_steps=logger_args.matching_steps,
             target=target,
             episode_seed=logger_args.episode_seed,
         )
@@ -230,7 +245,7 @@ class BasicGraphLMStats:
             mode=mode,
             episode=episode,
             episode_steps=logger_args.episode_steps,
-            monty_matching_steps=model.matching_steps,
+            monty_matching_steps=logger_args.matching_steps,
         )
         overall_stats = self.get_formatted_overall_stats(mode, episode)
 
@@ -239,12 +254,6 @@ class BasicGraphLMStats:
         self.data["BASIC"][f"{mode}_targets"][episode] = target_data
         self.data["BASIC"][f"{mode}_timing"][episode] = logger_time
         self.data["BASIC"][f"{mode}_stats"][episode]["target"] = target_data
-
-        # TODO: remove!
-        ddiff = DeepDiff(old_logger_data, self.data)
-        if ddiff:
-            pprint(ddiff)
-            breakpoint()
 
     def update_overall_stats(
         self,
