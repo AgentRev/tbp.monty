@@ -99,7 +99,9 @@ class LMTelemetryTrackerTest(TestCase):
     def test_lookup_matches_exact_class_only(self) -> None:
         self.tracker.record("lm_0", make_payload(FakeStateA()))
 
-        self.assertIsNone(self.tracker.get_state("lm_0", LMStateUpdate))
+        self.assertIsNone(
+            self.tracker.get_state("lm_0", LMStateUpdate)  # type: ignore[type-abstract]
+        )
 
     def test_lm_ids_in_order_of_first_payload(self) -> None:
         self.tracker.record("lm_1", make_payload(FakeStateA()))

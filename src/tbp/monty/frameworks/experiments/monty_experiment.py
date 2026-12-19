@@ -22,7 +22,6 @@ import numpy as np
 import torch
 from omegaconf import DictConfig, OmegaConf
 
-from tbp.monty import telemetry
 from tbp.monty.context import RuntimeContext
 from tbp.monty.experiment.environment import (
     Interface,
@@ -47,19 +46,10 @@ from tbp.monty.frameworks.models.graph_matching import MontyForGraphMatching
 from tbp.monty.frameworks.models.monty_base import MontyBase
 from tbp.monty.frameworks.utils.live_plotter import LivePlotter
 from tbp.monty.memento import Memento
-from tbp.monty.telemetry.learning_modules.connectors import (
-    MontyHandlerTelemetryConnector,
-)
-from tbp.monty.telemetry.learning_modules.handler import LMTelemetryHandler
-from tbp.monty.telemetry.learning_modules.stats import (
-    BasicGraphLMStats,
-    DetailedGraphLMStats,
-)
 
 __all__ = ["MontyExperiment"]
 
 logger = logging.getLogger("tbp.monty")
-telemeter = telemetry.getTelemeter(__name__)
 
 
 @dataclass
@@ -178,7 +168,6 @@ class MontyExperiment:
 
         self.load_environment_interfaces(config)
         self.init_monty_data_loggers(self.config["logging"])
-        self.init_telemetry()
         self.init_counters()
 
     def init_env(self, env_init_func, env_init_args):
@@ -359,21 +348,21 @@ class MontyExperiment:
         """
         self.monty_logger = logging_config["monty_data_logger"]
         self.logs_to_wandb = False
-        self.has_detailed_logger = False
+        has_detailed_logger = False
         for handler in self.monty_logger.handlers:
             if isinstance(handler, WandbWrapper):
                 self.logs_to_wandb = True
                 handler.wandb_init(run_name=self.run_name, config=self.config)
                 for wandb_handler in handler.wandb_handlers:
                     if wandb_handler.log_level() == "DETAILED":
-                        self.has_detailed_logger = True
+                        has_detailed_logger = True
             elif handler.log_level() == "DETAILED":
-                self.has_detailed_logger = True
+                has_detailed_logger = True
 
         for lm in self.model.learning_modules:
-            lm.has_detailed_logger = self.has_detailed_logger
+            lm.has_detailed_logger = has_detailed_logger
 
-        if self.has_detailed_logger:
+        if has_detailed_logger:
             for sm in self.model.sensor_modules:
                 if hasattr(sm, "save_raw_obs") and not sm.save_raw_obs:
                     logger.warning(
@@ -390,24 +379,6 @@ class MontyExperiment:
         # Instantiate logging callback handler for custom monty loggers
         self.logger_handler = LoggingCallbackHandler(
             self.monty_logger, self.model, output_dir=self.output_dir
-        )
-
-    def init_telemetry(self):
-        """Initialize Monty telemetry."""
-        self.lm_telemetry = None
-        self.monty_handler_telemetry = None
-
-        handlers = self.monty_logger.handlers
-        if not handlers:  # nothing would consume the LM stats
-            return
-
-        self.lm_telemetry = LMTelemetryHandler(
-            stats_type=(
-                DetailedGraphLMStats if self.has_detailed_logger else BasicGraphLMStats
-            )
-        )
-        self.monty_handler_telemetry = MontyHandlerTelemetryConnector(
-            handlers=handlers, output_dir=self.output_dir
         )
 
     def get_epoch_state(self):
@@ -635,10 +606,7 @@ class MontyExperiment:
         logger we have already updated the target to graph mapping and will never
         get 'confused'/'FP'.
         """
-        logger_args = self.logger_args
-        self.logger_handler.post_episode(logger_args)  # TODO: remove!
-        if self.lm_telemetry is not None:
-            self.lm_telemetry.post_episode(logger_args, self.model)
+        self.logger_handler.post_episode(self.logger_args)
 
         self.model.update_ltm()
         self._snapshot_monty()
@@ -791,11 +759,6 @@ class MontyExperiment:
 
         # Close monty logging
         self.logger_handler.close(self.logger_args)
-
-        if self.lm_telemetry is not None:
-            self.lm_telemetry.unsubscribe()
-        if self.monty_handler_telemetry is not None:
-            self.monty_handler_telemetry.unsubscribe()
 
         # Close python logging
         for handler in logger.handlers:

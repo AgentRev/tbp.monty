@@ -966,7 +966,6 @@ class GraphLearningTest(BaseGraphTest):
                 # on the model, but that expects data from an environment interface
                 # and we aren't using that, so we call it again with the correct target.
                 monty.fixme_set_ground_truth(self.placeholder_target)
-                exp.env_interface.primary_target = self.placeholder_target
                 num_steps = tm0.num_observations(episode_num)
                 for step in range(num_steps):
                     # Manually run through the internal Monty steps since we aren't

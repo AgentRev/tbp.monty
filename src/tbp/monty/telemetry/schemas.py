@@ -20,9 +20,6 @@ class TelemetrySchema(BaseModel):
     Subclasses add fields for their payload.
     """
 
-    model_config = ConfigDict(extra="allow")
-    """Allows adding extra attributes to the model."""
-
     VERSION: Final[int] = 1
     """Schema version number, incremented on backwards-incompatible field changes.
     For use by a model validator or discriminated union."""
@@ -44,25 +41,20 @@ class TelemetrySchema(BaseModel):
 class TelemetryEvent(TelemetrySchema):
     """Base model class for telemetry events; carries instantaneous data changes."""
 
+    model_config = ConfigDict(extra="allow")
+    """Allows adding extra attributes to the model."""
+
     @classmethod
     def from_payload(cls, kind: str, payload: BaseModel) -> Self:
-        """Creates an event carrying a payload.
+        """Creates an event that carries a Pydantic model as its data.
+
+        Subscribers can read the model from the event's ``event_payload`` attribute.
 
         Args:
-            kind: Event kind identifier.
-            payload: Event payload.
+            kind: Name that identifies this type of event.
+            payload: Model to carry.
 
         Returns:
-            The event schema.
+            The event.
         """
         return cls(kind=kind, event_payload=payload)
-
-
-class TelemetrySnapshot(TelemetrySchema):
-    """Base model class for telemetry snapshots.
-
-    The difference from events is that snapshots are always of level ``telemetry.TRACE``
-    and contain binary or blob data.
-    """
-
-    pass

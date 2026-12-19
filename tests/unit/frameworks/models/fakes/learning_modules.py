@@ -40,9 +40,6 @@ class FakeLearningModule(LearningModule):
     ) -> None:
         pass
 
-    def post_step(self, ctx: RuntimeContext) -> None:
-        pass
-
     def receive_votes(self, votes: Collection[Any]) -> None:
         pass
 

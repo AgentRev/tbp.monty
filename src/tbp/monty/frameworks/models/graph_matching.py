@@ -41,14 +41,9 @@ from tbp.monty.frameworks.utils.spatial_arithmetics import (
 from tbp.monty.geometry import OrientationMatrix, Rotation, SurfacePoseVectors
 from tbp.monty.memento import Memento
 from tbp.monty.runtime import is_location_only_step
-from tbp.monty.telemetry.learning_modules.models.recognition import (
-    LMRecognitionState,
-    TerminalState,
-)
-from tbp.monty.telemetry.learning_modules.models.step import LMStepTelemetry
 from tbp.monty.telemetry.schemas import TelemetryEvent
 
-__all__ = ["GraphLM", "GraphMemory", "MontyForGraphMatching", "TerminalState"]
+__all__ = ["GraphLM", "GraphMemory", "MontyForGraphMatching"]
 
 logger = logging.getLogger(__name__)
 telemeter = telemetry.getTelemeter(__name__)
@@ -521,17 +516,6 @@ class GraphLM(LearningModule):
         self.buffer.append(buffer_data)
         self.buffer.append_input_percepts(percepts)
 
-    def post_step(
-        self,
-        ctx: RuntimeContext,  # noqa: ARG002
-    ) -> None:
-        self._emit_lm_state()
-
-    def _emit_lm_state(self):
-        """Emits post-step LM state telemetry."""
-        # TODO telemetry: "critical" because this event is mandatory; re-assess
-        telemeter.critical(LMStepTelemetry.make_event(self))
-
     def update_ltm_from_stm(self) -> None:
         """If training, update memory from buffer."""
         if self.mode is ExperimentMode.TRAIN and len(self.buffer) > 0:
@@ -814,13 +798,6 @@ class GraphLM(LearningModule):
             self.buffer.set_individual_ts(self.detected_object, self.detected_pose)
         else:
             self.buffer.set_individual_ts(None, None)
-
-        # TODO telemetry: "critical" because this event is mandatory; re-assess
-        telemeter.critical(LMRecognitionState.make_event(self))
-
-        # Terminal conditions are checked after `post_step`, so the state emitted there
-        # lacks what the check writes to the buffer stats, e.g. the detected rotation.
-        self._emit_lm_state()
 
     def collect_stats_to_save(self):
         """Get all stats that this LM should store in the buffer for logging.

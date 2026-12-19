@@ -7,6 +7,15 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
+"""Remembers the latest telemetry states received from each learning module (LM).
+
+`LMTelemetryHandler` fills a tracker for you, so you normally only read from it::
+
+    state = handler.lm_tracker.get_state(lm.learning_module_id, MyState)
+    if state is not None:
+        ...
+"""
+
 from typing import cast
 
 from tbp.monty.telemetry.learning_modules.models.base import (
@@ -17,10 +26,11 @@ from tbp.monty.telemetry.learning_modules.models.base import (
 
 
 class LMTelemetryTracker:
-    """Tracks the most recently received state of each type per LM.
+    """Keeps the most recent state of each type, for each LM.
 
-    States are extracted from the ``state_bundle`` of received payloads.
-    Covers the current episode. An LM is added when its first payload arrives.
+    An LM is added when its first payload is recorded. States are kept until they are
+    replaced or `clear()` is called, so call it between episodes if you don't want
+    states to carry over.
     """
 
     _states: dict[str, dict[type[LMStateUpdate], LMStateUpdate]]
@@ -57,7 +67,8 @@ class LMTelemetryTracker:
             lm_id: ID of the LM.
 
         Returns:
-            A read-only view of the LM's states, empty if the LM was not received.
+            The LM's states, empty if nothing was recorded for it. Do not modify. Later
+            payloads from the same LM may update it.
         """
         return self._states.get(lm_id, {})
 

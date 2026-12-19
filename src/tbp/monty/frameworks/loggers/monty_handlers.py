@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 
 class MontyHandler(metaclass=abc.ABCMeta):
     @abc.abstractmethod
-    def report_episode(self, *args, **kwargs):
+    def report_episode(self, **kwargs):
         pass
 
     @abc.abstractmethod
