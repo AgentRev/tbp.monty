@@ -7,6 +7,8 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
+# TODO: split this file and/or move elsewhere?
+
 from pprint import pprint  # TODO: remove!
 from typing import Any, ClassVar
 
@@ -28,7 +30,7 @@ from tbp.monty.telemetry.learning_modules.tracker import LMTelemetryTracker
 old_logger_data: dict = {}  # TODO: remove!
 
 
-def _blank_overall_stats() -> dict:
+def _blank_overall_stats() -> dict[str, Any]:
     """Returns zeroed accumulators for overall train/eval stats."""
     return dict(
         num_episodes=0,
@@ -90,6 +92,10 @@ class BasicGraphLMStats:
     lm_tracker: LMTelemetryTracker
     """Tracker of the last received state of each type per LM."""
 
+    lm_id_to_name_dict: dict[str, str]
+    """LM names used in the stats, e.g. "LM_0", keyed by LM ID. Populated by
+    `update_episode_data` in order of each LM's first received payload."""
+
     # Session stats ClassVars similar to LOGGING_REGISTRY mechanic
     overall_train_stats: ClassVar[dict] = _blank_overall_stats()
     overall_eval_stats: ClassVar[dict] = _blank_overall_stats()
@@ -100,8 +106,8 @@ class BasicGraphLMStats:
         Args:
             lm_tracker: Tracker of the last received state of each type per LM.
         """
-        self.data = self._blank_data()
         self.lm_tracker = lm_tracker
+        self.reset()
 
         # Order of performance_options matters since we check them in sequence for each
         # lm. The lower in the list, the stronger it is to determine overall
@@ -132,31 +138,13 @@ class BasicGraphLMStats:
         self.performance_encoder = LabelEncoder()
         self.performance_encoder.fit(self.performance_options)
 
-    def lm_id_to_name(self, lm_id: str) -> str:
-        """Converts the ID of a tracked LM to its name in the stats, e.g. "LM_0".
-
-        LMs are numbered in order of their first received payload in the episode.
-
-        Args:
-            lm_id: ID of the LM.
-
-        Returns:
-            The LM name.
-
-        Raises:
-            ValueError: If the LM is not tracked.
-        """
-        lm_ids = self.lm_tracker.lm_ids()
-        if lm_id not in lm_ids:
-            raise ValueError(f"LM ID '{lm_id}' is not tracked")
-        return f"LM_{lm_ids.index(lm_id)}"
-
     def reset(self) -> None:
-        """Clears the per-episode `data` structure."""
+        """Clears the per-episode `data` structure and LM names."""
         self.data = self._blank_data()
+        self.lm_id_to_name_dict = {}
 
     @staticmethod
-    def _blank_data() -> dict:
+    def _blank_data() -> dict[str, dict[str, Any]]:
         """Returns an empty `self.data` structure for use with `MontyHandler`.
 
         Preserves the ``BASIC`` / ``DETAILED`` shape previously maintained by
@@ -193,8 +181,7 @@ class BasicGraphLMStats:
         """
         performance_dict = {}
 
-        for lm_id in self.lm_tracker.lm_ids():
-            lm_name = self.lm_id_to_name(lm_id)
+        for lm_id, lm_name in self.lm_id_to_name_dict.items():
             lm_perf_dict = GraphLMStats.get_lm_performance_stats(
                 state_bundle=self.lm_tracker.get_bundle(lm_id),
                 model=model,
@@ -214,6 +201,10 @@ class BasicGraphLMStats:
         """
         if logger_args.target is None:
             raise ValueError("logger_args.target cannot be None.")
+
+        self.lm_id_to_name_dict = {
+            lm_id: f"LM_{i}" for i, lm_id in enumerate(self.lm_tracker.lm_ids())
+        }
 
         target = logger_args.target
         target_data = target_data_to_dict(target)
@@ -274,8 +265,7 @@ class BasicGraphLMStats:
             stats = self.overall_eval_stats
 
         lm_performances = []
-        for lm_id in self.lm_tracker.lm_ids():
-            lm_name = self.lm_id_to_name(lm_id)
+        for lm_name in self.lm_id_to_name_dict.values():
             # This accumulates stats from all LM
             episode_stats = self.data["BASIC"][f"{mode}_stats"][episode][lm_name]
             performance = episode_stats["primary_performance"]
@@ -346,7 +336,7 @@ class BasicGraphLMStats:
         else:
             stats = self.overall_eval_stats
 
-        lm_count = len(self.lm_tracker.lm_ids())
+        lm_count = len(self.lm_id_to_name_dict)
 
         # Stores rotation errors if the object was recognized ("correct")
         correct_rotation_errors = [
@@ -502,8 +492,7 @@ class BasicGraphLMStats:
                     stats[f"num_{p}_per_lm"] / (stats["num_episodes"] * lm_count)
                 ) * 100
 
-        for lm_id in self.lm_tracker.lm_ids():
-            lm_name = self.lm_id_to_name(lm_id)
+        for lm_name in self.lm_id_to_name_dict.values():
             lm_stats = self.data["BASIC"][f"{mode}_stats"][episode][lm_name]
             overall_stats[f"{lm_name}/episode/steps_to_individual_ts"] = lm_stats[
                 "individual_ts_reached_at_step"
@@ -582,7 +571,7 @@ class DetailedGraphLMStats(BasicGraphLMStats):
         """Collects detailed LM, SM and motor system data for the current episode.
 
         Returns:
-            The ``buffer_data`` dict stored under ``self.data["DETAILED"][episodes]``.
+            The dict to store under ``self.data["DETAILED"][episodes]``.
 
         Raises:
             ValueError: If no `LMStepState` was received.
@@ -593,8 +582,7 @@ class DetailedGraphLMStats(BasicGraphLMStats):
             else ExperimentMode.EVAL
         )
         buffer_data = {}
-        for lm_id in self.lm_tracker.lm_ids():
-            lm_name = self.lm_id_to_name(lm_id)
+        for lm_id, lm_name in self.lm_id_to_name_dict.items():  # TODO: loop on tracker items instead
             step_state = self.lm_tracker.get_state(lm_id, LMStepState)
             if step_state is None:
                 raise ValueError(f"No LMStepState received for '{lm_name}'")
@@ -679,14 +667,13 @@ class SelectiveEvidenceLMStats(BasicGraphLMStats):
         `SelectiveEvidenceLogger.update_episode_data`.
 
         Returns:
-            The ``buffer_data`` dict stored under ``self.data["DETAILED"][episodes]``.
+            The dict to store under ``self.data["DETAILED"][episodes]``.
 
         Raises:
             ValueError: If no `LMStepState` was received.
         """
         buffer_data = {}
-        for lm_id in self.lm_tracker.lm_ids():
-            lm_name = self.lm_id_to_name(lm_id)
+        for lm_id, lm_name in self.lm_id_to_name_dict.items():  # TODO: loop on tracker items instead
             step_state = self.lm_tracker.get_state(lm_id, LMStepState)
             if step_state is None:
                 raise ValueError(f"No LMStepState received for '{lm_name}'")
