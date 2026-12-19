@@ -51,6 +51,10 @@ from tbp.monty.telemetry.learning_modules.connectors import (
     MontyHandlerTelemetryConnector,
 )
 from tbp.monty.telemetry.learning_modules.handler import LMTelemetryHandler
+from tbp.monty.telemetry.learning_modules.stats import (
+    BasicGraphLMStats,
+    DetailedGraphLMStats,
+)
 
 __all__ = ["MontyExperiment"]
 
@@ -355,21 +359,21 @@ class MontyExperiment:
         """
         self.monty_logger = logging_config["monty_data_logger"]
         self.logs_to_wandb = False
-        has_detailed_logger = False
+        self.has_detailed_logger = False
         for handler in self.monty_logger.handlers:
             if isinstance(handler, WandbWrapper):
                 self.logs_to_wandb = True
                 handler.wandb_init(run_name=self.run_name, config=self.config)
                 for wandb_handler in handler.wandb_handlers:
                     if wandb_handler.log_level() == "DETAILED":
-                        has_detailed_logger = True
+                        self.has_detailed_logger = True
             elif handler.log_level() == "DETAILED":
-                has_detailed_logger = True
+                self.has_detailed_logger = True
 
         for lm in self.model.learning_modules:
-            lm.has_detailed_logger = has_detailed_logger
+            lm.has_detailed_logger = self.has_detailed_logger
 
-        if has_detailed_logger:
+        if self.has_detailed_logger:
             for sm in self.model.sensor_modules:
                 if hasattr(sm, "save_raw_obs") and not sm.save_raw_obs:
                     logger.warning(
@@ -393,13 +397,17 @@ class MontyExperiment:
         self.lm_telemetry = None
         self.monty_handler_telemetry = None
 
-        stats_type = self.monty_logger.lm_stats_type
-        if stats_type is None:  # the configured logger doesn't log LM stats
+        handlers = self.monty_logger.handlers
+        if not handlers:  # nothing would consume the LM stats
             return
 
-        self.lm_telemetry = LMTelemetryHandler(stats_type=stats_type)
+        self.lm_telemetry = LMTelemetryHandler(
+            stats_type=(
+                DetailedGraphLMStats if self.has_detailed_logger else BasicGraphLMStats
+            )
+        )
         self.monty_handler_telemetry = MontyHandlerTelemetryConnector(
-            handlers=self.monty_logger.handlers, output_dir=self.output_dir
+            handlers=handlers, output_dir=self.output_dir
         )
 
     def get_epoch_state(self):

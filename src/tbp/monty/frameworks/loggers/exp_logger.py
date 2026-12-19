@@ -8,17 +8,12 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-from __future__ import annotations
-
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, override
+from typing import override
 
 from tbp.monty.frameworks.experiments.logger_args import LoggerArgs
 from tbp.monty.frameworks.models.abstract_monty_classes import Monty
-
-if TYPE_CHECKING:
-    from tbp.monty.telemetry.learning_modules.stats import BasicGraphLMStats
 
 """
 Based on https://github.com/huggingface/transformers/blob/1438c487df5ce38a7b2ae30877b3074b96a423dd/src/transformers/trainer_callback.py
@@ -84,9 +79,6 @@ class LoggingCallbackHandler:
 
 class BaseMontyLogger:
     """Basic logger that logs or saves information when logging is called."""
-
-    lm_stats_type: ClassVar[type[BasicGraphLMStats] | None] = None
-    """Stats class for `LMTelemetryHandler`, or ``None`` if LM stats are not logged."""
 
     def __init__(self, handlers):
         self.handlers = handlers

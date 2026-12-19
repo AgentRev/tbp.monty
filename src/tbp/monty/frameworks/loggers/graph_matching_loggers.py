@@ -58,8 +58,6 @@ the window just because it isn't being used right now.
 class BasicGraphMatchingLogger(BaseMontyLogger):
     """Basic logger that logs or saves information when logging is called."""
 
-    lm_stats_type = lm_telemetry.BasicGraphLMStats
-
     def __init__(
         self,
         handlers,
@@ -528,8 +526,6 @@ class BasicGraphMatchingLogger(BaseMontyLogger):
 class DetailedGraphMatchingLogger(BasicGraphMatchingLogger):
     """Log detailed stats as .json file by saving data for each LM and SM."""
 
-    lm_stats_type = lm_telemetry.DetailedGraphLMStats
-
     def __init__(self, handlers):
         """Initialize stats dicts."""
         super().__init__(handlers)
@@ -626,8 +622,6 @@ class SelectiveEvidenceLogger(BasicGraphMatchingLogger):
         - evidences for each object and pose at the end of an episode
         - first frame of the view finder
     """
-
-    lm_stats_type = lm_telemetry.SelectiveEvidenceLMStats
 
     def __init__(self, handlers):
         """Initialize stats dicts."""

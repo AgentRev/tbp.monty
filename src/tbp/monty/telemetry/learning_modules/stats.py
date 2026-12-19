@@ -10,7 +10,7 @@
 # TODO: split this file and/or move elsewhere?
 
 from pprint import pprint  # TODO: remove!
-from typing import Any, ClassVar
+from typing import Any
 
 import numpy as np
 import wandb
@@ -31,9 +31,81 @@ old_logger_data: dict = {}  # TODO: remove!
 
 
 # TODO: remove!
-def compare_with_old_logger_data(data: dict) -> None:
+def _paths_affected_by_time_out(data: dict, modes_with_time_out: set[str]) -> list[str]:
+    """Finds stats that differ because an undefined terminal state is now a time out.
+
+    The old logger reports the performance of such LMs as ``None``.
+
+    Args:
+        data: New stats data.
+        modes_with_time_out: Modes in which this has occurred so far. Updated in place,
+            since the overall stats are affected for the rest of the experiment.
+
+    Returns:
+        DeepDiff paths to exclude.
+    """
+    time_outs = {"time_out", "pose_time_out", "correct_mlh", "confused_mlh"}
+    lm_keys = [
+        "primary_performance",
+        "stepwise_performance",
+        "result",
+        "rotation_error",
+        "possible_object_poses",
+        "possible_object_locations",
+    ]
+    episode_keys = [
+        "correct",
+        "no_match",
+        "confused",
+        "correct_mlh",
+        "confused_mlh",
+        "pose_time_out",
+        "time_out",
+        "used_mlh_after_time_out",
+        "rotation_error",
+        "rotation_error_per_lm",
+        "lm_performances",
+    ]
+    paths = []
+    for mode in ("train", "eval"):
+        stats_key, overall_key = f"{mode}_stats", f"{mode}_overall_stats"
+        for episode, new_stats in data["BASIC"][stats_key].items():
+            old_stats = old_logger_data["BASIC"][stats_key].get(episode, {})
+            lm_names = [
+                name
+                for name, old_lm_stats in old_stats.items()
+                if name.startswith("LM_")
+                and old_lm_stats["primary_performance"] is None
+                and new_stats.get(name, {}).get("primary_performance") in time_outs
+            ]
+            overall_path = f"root['BASIC']['{overall_key}'][{episode}]"
+            if lm_names:
+                modes_with_time_out.add(mode)
+                paths += [f"{overall_path}['episode/{key}']" for key in episode_keys]
+            paths += [
+                f"root['BASIC']['{stats_key}'][{episode}]['{name}']['{key}']"
+                for name in lm_names
+                for key in lm_keys
+            ]
+            if mode in modes_with_time_out:
+                paths += [
+                    f"{overall_path}['{key}']"
+                    for key in data["BASIC"][overall_key][episode]
+                    if key.startswith("overall/percent_")
+                    or key == "overall/avg_rotation_error"
+                ]
+    return paths
+
+
+# TODO: remove!
+def compare_with_old_logger_data(data: dict, modes_with_time_out: set[str]) -> None:
     """Breaks into the debugger if `data` differs from the old logger's data."""
-    ddiff = DeepDiff(old_logger_data, data)
+    ddiff = DeepDiff(
+        old_logger_data,
+        data,
+        ignore_nan_inequality=True,
+        exclude_paths=_paths_affected_by_time_out(data, modes_with_time_out),
+    )
     if ddiff:
         pprint(ddiff)
         breakpoint()
@@ -111,9 +183,11 @@ class BasicGraphLMStats:
     eval_episodes_to_total: dict[int, int] | None = None
     """Maps local eval episode numbers to global ones. Detailed stats only."""
 
-    # Session stats ClassVars similar to LOGGING_REGISTRY mechanic
-    overall_train_stats: ClassVar[dict] = _blank_overall_stats()
-    overall_eval_stats: ClassVar[dict] = _blank_overall_stats()
+    overall_train_stats: dict[str, Any]
+    """Running train stats, accumulated across episodes."""
+
+    overall_eval_stats: dict[str, Any]
+    """Running eval stats, accumulated across episodes."""
 
     def __init__(self, lm_tracker: LMTelemetryTracker) -> None:
         """Initializes stats-related variables.
@@ -122,6 +196,8 @@ class BasicGraphLMStats:
             lm_tracker: Tracker of the last received state of each type per LM.
         """
         self.lm_tracker = lm_tracker
+        self.overall_train_stats = _blank_overall_stats()
+        self.overall_eval_stats = _blank_overall_stats()
         self.reset()
 
         # Order of performance_options matters since we check them in sequence for each
@@ -598,7 +674,8 @@ class DetailedGraphLMStats(BasicGraphLMStats):
 
             lm_dict = {}
             lm_dict.update(logger_args.__dict__)
-            lm_dict.update({"locations": step_state.buffer_locations})
+            locations = np.array(step_state.buffer_locations or []).reshape(-1, 3)
+            lm_dict.update({"locations": locations})
             lm_dict.update(step_state.buffer_features or {})
             lm_dict.update({"displacements": step_state.buffer_displacements})
             lm_dict.update(step_state.buffer_stats)
