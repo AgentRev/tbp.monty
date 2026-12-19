@@ -69,6 +69,7 @@ class LMTelemetryHandler(TelemetrySubscriber):
 
         self.lm_tracker = LMTelemetryTracker()
         self.graph_lm_stats = stats_type(self.lm_tracker)
+        self._modes_with_time_out: set[str] = set()  # TODO: remove!
 
         self.telemeter = telemetry.getTelemeter(__name__)
 
@@ -110,7 +111,9 @@ class LMTelemetryHandler(TelemetrySubscriber):
             return
 
         self.graph_lm_stats.update_episode_data(logger_args=logger_args, model=model)
-        compare_with_old_logger_data(self.graph_lm_stats.data)  # TODO: remove!
+        compare_with_old_logger_data(  # TODO: remove!
+            self.graph_lm_stats.data, self._modes_with_time_out
+        )
 
         # TODO telemetry: "critical" because this event is mandatory; re-assess
         self.telemeter.critical(
